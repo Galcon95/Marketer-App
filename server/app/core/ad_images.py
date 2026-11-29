@@ -3,6 +3,11 @@
     create(asset, request)  →  AdImage    the picture as a PNG in Storage at {project_id}/ads/{id}.png, its record in
                                           the database (table ad_images)
 
+For a video prompt asset the picture is a start frame instead: the first second of one clip (request.clip) as a 9:16
+still with the cover in the scene, made from that clip's Prompt line in the asset (generation.clip_prompt), so the
+author uploads it to the video tool as the first frame. It is stored and listed like an ad picture (format "story",
+no headline, scene "Start frame of clip n"), so no table of its own is needed.
+
 The book whose cover and summary go into the picture is the request's source_id, or else the asset's only book. Every
 picture is stored as a PNG made again from its pixels (ingestion.to_png), so what is served is never the model's
 bytes as they came. A picture's record is deleted with its asset (also when the asset goes with its book or campaign
@@ -16,7 +21,7 @@ from app.core import state as db
 from app.core.llm import GenerationError
 from app.core.schemas import AdImage, AdImageRequest, Asset
 from app.db import records
-from app.rag import ingestion
+from app.rag import generation, ingestion
 from app.rag.retrieval import source_name
 
 logger = logging.getLogger(__name__)
@@ -75,17 +80,29 @@ def create(asset: Asset, request: AdImageRequest) -> AdImage:
         GenerationError: From the image model (503 not configured, 504 timeout, 502 failed or no picture).
         OSError: If the picture or its record cannot be saved (FileStoreError, DatabaseError).
     """
+    is_frame = asset.asset_type == "video_prompt"
+    if request.clip is not None and not is_frame:
+        raise AdImageError(422, "Start frames are made for video prompts only.")
     source_id = choose_book(asset, request.source_id)
     source = db.sources[source_id]
     cover = ingestion.cover(source)
+    book = source_name(source_id) or source.filename
+    clip = request.clip or 1
     try:
         with usage.tagged(asset_id=asset.id, asset_type=asset.asset_type, source_id=source_id):
-            made = images.generate_ad_image(
-                book=source_name(source_id) or source.filename, about=about_book(source_id),
-                headline=request.headline, scene=request.scene, fmt=request.format, cover=cover,
-                project_id=asset.project_id, source_id=source_id)
+            if is_frame:  # the clip's own Prompt line, read from the asset: nothing typed by the author goes in
+                made = images.generate_start_frame(
+                    book=book, shot=generation.clip_prompt(asset.text, clip), cover=cover,
+                    project_id=asset.project_id, source_id=source_id)
+            else:
+                made = images.generate_ad_image(
+                    book=book, about=about_book(source_id), headline=request.headline, scene=request.scene,
+                    fmt=request.format, cover=cover, project_id=asset.project_id, source_id=source_id)
     except ValueError as e:
         raise AdImageError(422, str(e)) from e
+    if is_frame:  # what the picture record says: a 9:16 still without text, of this clip
+        request = request.model_copy(update={"format": images.START_FRAME_FORMAT, "headline": "",
+                                             "scene": f"Start frame of clip {clip}"})
     try:
         png = ingestion.to_png(made.data, max_height=MAX_PICTURE_HEIGHT)
     except (ValueError, TimeoutError) as e:

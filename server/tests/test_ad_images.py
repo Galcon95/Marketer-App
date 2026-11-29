@@ -26,6 +26,7 @@ from tests.conftest import OWNER, STRANGER, sign_in
 
 PROJECT = "demo-campaign"
 NOW = datetime.now(timezone.utc)
+REAL_START_FRAME = images.generate_start_frame  # before any fixture replaces it
 
 
 def _picture(width: int = 300, height: int = 400, kind: str = "png") -> bytes:
@@ -164,6 +165,65 @@ def test_making_pictures_counts_against_the_rate_limit(client, made, monkeypatch
     monkeypatch.setattr(deps, "LIMITS", Limits(per_user=PerUser(model_requests_per_minute=1), app=deps.LIMITS.app))
     assert _create(client).status_code == 201
     assert _create(client).status_code == 429
+
+
+# ---------- start frames of video prompts ----------
+VIDEO_PROMPT = """CLIP 1
+Duration: 8 seconds, vertical 9:16.
+Prompt: A woman with short dark hair presses a seed into a clay pot, subject centred.
+Spoken line: a narrator: "One seed." [1]
+
+CLIP 2
+Prompt: The same woman with short dark hair, a year later, beside a tomato plant [2].
+Sound: guitar.
+
+CAPTION: One window. #booktok"""
+
+
+@pytest.fixture
+def frames(monkeypatch, library):
+    """A video prompt asset of src_a, and the start frame model replaced by a fake."""
+    asset = Asset(id="ast_vid", project_id=PROJECT, asset_type="video_prompt", grounded=True, brief="b",
+                  text=VIDEO_PROMPT, citations=[], created_at=NOW, source_ids=["src_a"], platform="facebook")
+    records.save_assets([asset])
+    db.assets[asset.id] = asset
+    calls: list[dict] = []
+
+    def fake(**kwargs):
+        calls.append(kwargs)
+        return GeneratedImage(data=_picture(kind="jpg"), media_type="image/jpeg", model="fake/image",
+                              prompt_version="start_frame@test", cost=0.068)
+    monkeypatch.setattr(images, "generate_start_frame", fake)
+    return calls
+
+
+def test_a_start_frame_is_made_from_the_clips_prompt_line_with_the_cover(client, frames, library, made):
+    response = client.post("/assets/ast_vid/images", json={"clip": 2})
+    assert response.status_code == 201, response.text
+    image = response.json()
+    assert (image["format"], image["headline"], image["scene"]) == ("story", "", "Start frame of clip 2")
+    call = frames[0]
+    assert call["shot"] == "The same woman with short dark hair, a year later, beside a tomato plant."  # no marker
+    assert call["cover"] == library.objects[f"{PROJECT}/src_a/cover.png"]
+    assert not made  # not an ad picture
+    assert library.objects[f"{PROJECT}/ads/{image['id']}.png"].startswith(b"\x89PNG")
+
+
+def test_a_start_frame_defaults_to_the_first_clip(client, frames):
+    assert client.post("/assets/ast_vid/images", json={}).status_code == 201
+    assert frames[0]["shot"].startswith("A woman with short dark hair presses a seed")
+
+
+def test_a_clip_that_is_not_there_is_a_422_and_costs_nothing(client, frames, monkeypatch):
+    monkeypatch.setattr(images, "generate_start_frame", REAL_START_FRAME)  # the real check, refused before a call
+    response = client.post("/assets/ast_vid/images", json={"clip": 3})
+    assert response.status_code == 422 and "no Prompt line" in response.json()["detail"]
+
+
+def test_start_frames_are_for_video_prompts_only(client, made):
+    response = _create(client, clip=1)
+    assert response.status_code == 422 and "video prompts only" in response.json()["detail"]
+    assert not made
 
 
 # ---------- only the owner ----------

@@ -14,12 +14,14 @@ router = APIRouter()
 @router.post("/assets/{asset_id}/images", response_model=AdImage, status_code=201, dependencies=[Depends(llm_limits)])
 def create_ad_image(body: AdImageRequest, asset: Asset = Depends(owned_asset)):
     """Make an ad picture for an asset: the book's cover in a scene that fits the book, with the headline drawn in
-    (or no text) in the chosen format. Costs one image model call (about $0.07 with the default model), counted
+    (or no text) in the chosen format. For a video prompt, the start frame of one clip instead (body.clip: 9:16, no
+    text, from that clip's Prompt line). Costs one image model call (about $0.07 with the default model), counted
     against the user's budgets like every model call.
 
     Args:
-        asset_id: Id of the asset (path parameter), e.g. an ad copy.
-        body: Book (optional when the asset has one book), headline ("" = no text), scene wish, format.
+        asset_id: Id of the asset (path parameter), e.g. an ad copy or a video prompt.
+        body: Book (optional when the asset has one book), headline ("" = no text), scene wish, format; or the clip
+            (video prompts only).
 
     Returns:
         The picture's record; the picture itself is at GET /ad-images/{id}.

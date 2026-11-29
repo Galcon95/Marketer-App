@@ -13,7 +13,8 @@ import {
   api, assetTypeLabel, cleanText, errorMessage, hasCharLimit, humanizeLabel, isFacebookPost, locationLabel, PLATFORMS,
   videoPromptParts, type Asset, type Citation, type FacebookStatus, type VerifyItem,
 } from "@/lib/api";
-import AdImagePanel from "./AdImagePanel";
+import { useApi } from "@/lib/useApi";
+import AdImagePanel, { ClipStartFrames, startFrameScene } from "./AdImagePanel";
 import { PageLink } from "./BookCover";
 import { formatUsd } from "./UsagePanel";
 import { Badge, Button, ErrorNote, Score } from "./ui";
@@ -64,15 +65,18 @@ export function TextWithMarkers({ text }: { text: string }) {
 /**
  * A video prompt asset split into its clips and caption (videoPromptParts), each with its own Copy button: the
  * author pastes one clip at a time into the video tool (OpenArt, Veo, Kling, ...), because each clip is one
- * generation there. Copying removes the citation markers. A text without "CLIP n" lines (e.g. edited into another
- * shape) is shown as plain text.
- * @param text The asset text.
+ * generation there. Copying removes the citation markers. Each clip box also holds that clip's start frames
+ * (ClipStartFrames: a picture of its first second with the real cover, for image-to-video). A text without "CLIP n"
+ * lines (e.g. edited into another shape) is shown as plain text.
+ * @param asset The video prompt asset.
  */
-export function VideoPromptClips({ text }: { text: string }) {
+export function VideoPromptClips({ asset }: { asset: Asset }) {
   const [copied, setCopied] = useState<string | null>(null); // title of the part just copied
   const [failed, setFailed] = useState(false);
-  const { clips, caption } = videoPromptParts(text);
-  if (!clips.length) return <TextWithMarkers text={text} />;
+  const [version, setVersion] = useState(0);
+  const pictures = useApi(`ad-images:${asset.id}:${version}`, () => api.listAdImages(asset.id));
+  const { clips, caption } = videoPromptParts(asset.text);
+  if (!clips.length) return <TextWithMarkers text={asset.text} />;
 
   /** Copy one part without citation markers; "Copied" shows on its button for two seconds. */
   async function copyPart(title: string, part: string) {
@@ -86,9 +90,11 @@ export function VideoPromptClips({ text }: { text: string }) {
     }
   }
 
-  const parts = [...clips, ...(caption ? [{ title: "Caption", body: caption }] : [])];
+  const parts = [...clips.map((c, i) => ({ ...c, clip: i + 1 })),
+    ...(caption ? [{ title: "Caption", body: caption, clip: 0 }] : [])];
   return (
     <div className="bc-stack" style={{ gap: 8 }}>
+      {pictures.error && <ErrorNote>{pictures.error}</ErrorNote>}
       {parts.map((part) => (
         <div key={part.title} className="bc-cite-src" style={{ borderLeft: 0, borderRadius: "var(--radius-md)" }}>
           <div className="bc-row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -101,6 +107,10 @@ export function VideoPromptClips({ text }: { text: string }) {
             </Button>
           </div>
           <TextWithMarkers text={part.body} />
+          {part.clip > 0 && (
+            <ClipStartFrames asset={asset} clip={part.clip} onChange={() => setVersion((v) => v + 1)}
+              images={(pictures.data ?? []).filter((p) => p.scene === startFrameScene(part.clip))} />
+          )}
         </div>
       ))}
       {failed && <ErrorNote>Could not copy to the clipboard.</ErrorNote>}
@@ -235,7 +245,7 @@ export default function AssetCard({ asset, onChange, facebook }: {
       )}
 
       {draft === null ? (
-        asset.asset_type === "video_prompt" ? <VideoPromptClips text={asset.text} /> : <TextWithMarkers text={asset.text} />
+        asset.asset_type === "video_prompt" ? <VideoPromptClips asset={asset} /> : <TextWithMarkers text={asset.text} />
       ) : (
         <div className="bc-stack" style={{ gap: 8 }}>
           <textarea className="bc-textarea" rows={Math.min(16, Math.max(4, draft.split("\n").length + 2))}

@@ -286,6 +286,9 @@ class AdImageRequest(BaseModel):
     headline: str = Field("", max_length=300)  # drawn into the picture ("" = no text); checked to 80 characters
     scene: str = Field("", max_length=300)  # the author's own wish for the scene, optional
     format: ImageFormat = "square"
+    # Video prompts only: the clip whose start frame to make (9:16, no text, from that clip's Prompt line; headline,
+    # scene and format are then not used). None = 1 for a video prompt; refused for other assets.
+    clip: int | None = Field(None, ge=1, le=3)
 
 
 class AdImage(BaseModel):

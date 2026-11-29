@@ -184,12 +184,14 @@ export interface AdImage {
   published_at?: string | null;
 }
 
-/** Request body of POST /assets/{id}/images. */
+/** Request body of POST /assets/{id}/images: an ad picture (headline, scene, format), or for a video prompt the start
+ * frame of one clip (clip; 9:16, no text, from that clip's Prompt line). */
 export interface AdImageRequest {
   source_id?: string; // needed when the asset is about several books (or all)
-  headline: string;
-  scene: string;
-  format: ImageFormat;
+  headline?: string;
+  scene?: string;
+  format?: ImageFormat;
+  clip?: number; // video prompts only
 }
 /** The author's own Facebook Page (server/.env FACEBOOK_PAGE_*). */
 export interface FacebookPage { id: string; name: string; followers: number | null; link: string | null }

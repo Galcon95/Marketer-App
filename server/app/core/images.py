@@ -1,6 +1,8 @@
-"""Ad images: one advertising picture for a book, made by an image model, with the book's cover in it.
+"""Ad images: one advertising picture for a book, made by an image model, with the book's cover in it; and start
+frames: the first second of a video prompt clip as a 9:16 still with the cover in the scene.
 
     generate_ad_image(book="...", about="...", cover=<png bytes>, headline="...", fmt="square")  →  GeneratedImage
+    generate_start_frame(book="...", shot="<the clip's Prompt line>", cover=<png bytes>)        →  GeneratedImage
 
 Who makes the image is set by IMAGE_PROVIDER (config.py):
   - "openrouter" (default): IMAGE_MODEL through OpenRouter's chat endpoint, with LangChain's ChatOpenAI. OpenRouter
@@ -10,7 +12,8 @@ Who makes the image is set by IMAGE_PROVIDER (config.py):
     traces it in debug mode.
   - "comfyui" (planned): a local image model on the author's own computer, free per image.
 
-The prompt is prompts/ad_image.md with its parts in prompts/ad_image_parts.md. The model's reply is not trusted as a
+The prompts are prompts/ad_image.md with its parts in prompts/ad_image_parts.md, and prompts/start_frame.md with
+prompts/start_frame_parts.md. The model's reply is not trusted as a
 picture: it must be base64 data of a PNG or JPEG image (checked by its first bytes) of at most MAX_IMAGE_BYTES. (WebP is not
 accepted: PyMuPDF, which turns every picture into the PNG that is stored, cannot read it.)
 """
@@ -56,6 +59,13 @@ SIGNATURES: tuple[tuple[bytes, str], ...] = (
 PROMPT = prompt_files.chat_prompt("ad_image")
 PARTS = prompt_files.table("ad_image_parts")
 PROMPT_VERSION = prompts.register("ad_image", PROMPT, PARTS, {k: v[1] for k, v in FORMATS.items()})
+
+# Start frames of video prompt clips: always 9:16, no text, the cover placed in the clip's scene.
+START_FRAME_PROMPT = prompt_files.chat_prompt("start_frame")
+START_FRAME_PARTS = prompt_files.table("start_frame_parts")
+START_FRAME_VERSION = prompts.register("start_frame", START_FRAME_PROMPT, START_FRAME_PARTS)
+START_FRAME_FORMAT = "story"
+MAX_SHOT_CHARS = 1500  # a clip's Prompt line is 50-90 words; an edited one may be longer, but not a whole text
 
 
 @dataclass(frozen=True)
@@ -129,6 +139,29 @@ def build_messages(*, book: str, about: str, headline: str | None, scene: str | 
         # The headline's own quotes are replaced, so it cannot end the quoted text early.
         text=PARTS["headline"].replace("{headline}", headline.replace('"', "'")) if headline else PARTS["no_text"],
         scene=PARTS["scene"].replace("{scene}", scene) if scene else "")
+    return _with_cover(messages, cover, cover_type)
+
+
+def build_start_frame_messages(*, book: str, shot: str, cover: bytes | None,
+                               cover_type: str = "image/png") -> list[BaseMessage]:
+    """The prompt for a start frame (prompts/start_frame.md): the clip's shot description quoted as data, and the
+    cover as an attached image if the book has one.
+
+    Raises:
+        ValueError: An empty or too long shot description.
+    """
+    if not shot.strip():
+        raise ValueError("This clip has no Prompt line to make a start frame from")
+    if len(shot) > MAX_SHOT_CHARS:
+        raise ValueError(f"The clip's Prompt line is longer than {MAX_SHOT_CHARS} characters")
+    messages = START_FRAME_PROMPT.format_messages(
+        book=_one_line(book) or "(untitled)", shot=quote_untrusted(shot, "background"),
+        cover=START_FRAME_PARTS["with_cover" if cover else "without_cover"])
+    return _with_cover(messages, cover, cover_type)
+
+
+def _with_cover(messages: list[BaseMessage], cover: bytes | None, cover_type: str) -> list[BaseMessage]:
+    """The messages with the cover attached as an image to the last (human) message; unchanged without a cover."""
     if cover:
         last = messages[-1]
         encoded = base64.b64encode(cover).decode("ascii")
@@ -161,6 +194,39 @@ def generate_ad_image(*, book: str, about: str, headline: str | None = None, sce
     """
     messages = build_messages(book=book, about=about, headline=headline, scene=scene, fmt=fmt, cover=cover,
                               cover_type=cover_type)
+    return _generate(messages, fmt=fmt, operation="ad_image", prompt_version=PROMPT_VERSION,
+                     project_id=project_id, source_id=source_id)
+
+
+def generate_start_frame(*, book: str, shot: str, cover: bytes | None = None, cover_type: str = "image/png",
+                         project_id: str | None = None, source_id: str | None = None) -> GeneratedImage:
+    """Make the start frame of a video prompt clip: the clip's first second as a 9:16 still, with the book's cover in
+    the scene, for the author to upload to the video tool as its first frame (image-to-video).
+
+    Args:
+        book: The book's title.
+        shot: The clip's Prompt line (quoted to the model as data).
+        cover: The book's cover image; None if the book has none.
+        cover_type: The cover's media type.
+        project_id, source_id: For the usage log.
+
+    Raises:
+        ValueError: An empty or too long shot description.
+        GenerationError: As generate_ad_image.
+    """
+    messages = build_start_frame_messages(book=book, shot=shot, cover=cover, cover_type=cover_type)
+    return _generate(messages, fmt=START_FRAME_FORMAT, operation="start_frame", prompt_version=START_FRAME_VERSION,
+                     project_id=project_id, source_id=source_id)
+
+
+def _generate(messages: list[BaseMessage], *, fmt: str, operation: str, prompt_version: str,
+              project_id: str | None, source_id: str | None) -> GeneratedImage:
+    """One call of the image model with ready messages: the provider checks, the call, and the picture check.
+
+    Raises:
+        GenerationError: 503 if no image provider is configured, 504 if it timed out, 502 if it failed or sent no
+            usable picture.
+    """
     if config.IMAGE_PROVIDER == "off":
         raise GenerationError(503, "Pictures are switched off on this server (IMAGE_PROVIDER=off in server/.env).")
     if config.IMAGE_PROVIDER != "openrouter":
@@ -168,8 +234,8 @@ def generate_ad_image(*, book: str, about: str, headline: str | None = None, sce
                                    "Set IMAGE_PROVIDER=openrouter in server/.env and restart the server.")
     if not is_configured():
         raise GenerationError(503, "Ad images need OpenRouter. Add OPENROUTER_API_KEY to server/.env and restart.")
-    run = {"run_name": "ad_image", "tags": ["ad_image"],
-           "metadata": {"operation": "ad_image", "prompt_version": PROMPT_VERSION, "model": config.IMAGE_MODEL,
+    run = {"run_name": operation, "tags": [operation],
+           "metadata": {"operation": operation, "prompt_version": prompt_version, "model": config.IMAGE_MODEL,
                         "format": fmt, "project_id": project_id, "source_id": source_id}}
     try:
         reply = _model(FORMATS[fmt][0]).invoke(messages, config=run)
@@ -177,8 +243,8 @@ def generate_ad_image(*, book: str, about: str, headline: str | None = None, sce
         raise model_failure(e, "The image model call failed") from e
     data, media_type = decode_image(reply.additional_kwargs.get("images") or [])
     cost = (reply.response_metadata.get("token_usage") or {}).get("cost")
-    logger.info("ad image: %s, %s, %d KB, $%s", config.IMAGE_MODEL, fmt, len(data) // 1024, cost)
-    return GeneratedImage(data=data, media_type=media_type, model=config.IMAGE_MODEL, prompt_version=PROMPT_VERSION,
+    logger.info("%s: %s, %s, %d KB, $%s", operation, config.IMAGE_MODEL, fmt, len(data) // 1024, cost)
+    return GeneratedImage(data=data, media_type=media_type, model=config.IMAGE_MODEL, prompt_version=prompt_version,
                           cost=float(cost) if cost is not None else None)
 
 

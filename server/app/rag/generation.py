@@ -15,8 +15,9 @@
     rewrite                  the humanizer, at humanize ≥ 60: posts, reader questions and replies always, other
                              formats when clichés were found (never video prompts: a video model reads them);
                              rewrites once, keeping facts, quotes and markers
-    finalize                 cuts video prompts to the number of clips asked for, turns the [n] markers into
-                             citations and records the clichés that remain
+    finalize                 cuts video prompts to the number of clips asked for and sets each clip's duration
+                             from its spoken line, turns the [n] markers into citations and records the clichés
+                             that remain
 
 The "humanize" setting (0-100) adds style guidance to the prompt (see core/style.py) and raises the
 temperature slightly, so higher values read less like typical AI marketing copy.
@@ -32,6 +33,7 @@ core/llm.py and core/config.py.
 """
 
 import logging
+import math
 import re
 from functools import cache
 from typing import TypedDict
@@ -281,6 +283,72 @@ def keep_asked_clips(req: GenerateRequest, text: str) -> str:
     return "\n".join(kept).strip()
 
 
+# Clip length from the spoken line. A calm narrator speaks about two words per second; the clip needs a moment before
+# the first word and a pause after the last, or the video tool ends it in the middle of the sentence. The model's own
+# guess is often too short, so the code sets the Duration line. Rounded up to lengths the video tools offer.
+WORDS_PER_SECOND = 2.0
+SPEECH_MARGIN_SECONDS = 2.0  # about 0.5 s before speaking and 1.5 s of pause at the end
+CLIP_SECONDS = (5, 6, 8, 10, 12, 15)
+_QUOTED = re.compile(r'["“„«]([^"“”„«»]+)["”“»]')
+
+
+def clip_seconds(spoken: str) -> tuple[int, int]:
+    """(clip length, seconds of speech) for a spoken line, e.g. 11 words → (8, 6); a clip without speech → (5, 0).
+
+    Only the words in quotation marks count (the line also says who speaks: "a calm narrator, off screen: ...").
+    A line longer than the longest clip gets the longest clip; the author then shortens it.
+    """
+    quoted = " ".join(_QUOTED.findall(spoken))
+    words = len(re.findall(r"\w+(?:['’-]\w+)*", quoted))
+    if not words:
+        return CLIP_SECONDS[0], 0
+    speech = words / WORDS_PER_SECOND
+    needed = speech + SPEECH_MARGIN_SECONDS
+    return next((s for s in CLIP_SECONDS if s >= needed), CLIP_SECONDS[-1]), math.ceil(speech)
+
+
+def fit_clip_durations(req: GenerateRequest, text: str) -> str:
+    """Video prompts: set each clip's Duration line from its spoken line (clip_seconds), so the clip is long enough
+    for the sentence to end, e.g. "Duration: 8 seconds, vertical 9:16 (about 6 s of speech)." Other formats, and
+    clips without a Duration line, come back as they are."""
+    if req.asset_type != "video_prompt":
+        return text
+    lines = text.splitlines()
+    duration_at: int | None = None
+    for i, line in enumerate(lines):
+        bare = re.sub(r"^[\s*#]+", "", line).replace("**", "")
+        if re.match(r"CLIP\s+\d+\b", bare, re.IGNORECASE):
+            duration_at = None
+        elif re.match(r"Duration\s*:", bare, re.IGNORECASE):
+            duration_at = i
+        elif re.match(r"Spoken line\s*:", bare, re.IGNORECASE) and duration_at is not None:
+            seconds, speech = clip_seconds(bare)
+            note = f" (about {speech} s of speech)" if speech else ""
+            lines[duration_at] = f"Duration: {seconds} seconds, vertical 9:16{note}."
+    return "\n".join(lines)
+
+
+def clip_prompt(text: str, clip: int) -> str:
+    """The Prompt line of one clip (1, 2, ...) of a video prompt text, without the label and citation markers; ""
+    when the text has no such clip or the clip no Prompt line (e.g. after an edit). A Prompt that the author broke
+    over several lines is joined back into one, up to the next labelled line."""
+    current, prompt = 0, []
+    for line in text.splitlines():
+        bare = re.sub(r"^[\s*#]+", "", line).replace("**", "").strip()
+        if re.match(r"CLIP\s+\d+\b", bare, re.IGNORECASE):
+            current = int(re.findall(r"\d+", bare)[0])
+            prompt = []
+        elif current != clip:
+            continue
+        elif m := re.match(r"Prompt\s*:\s*(.*)", bare, re.IGNORECASE):
+            prompt = [m.group(1)]
+        elif prompt and bare and not re.match(r"[A-Za-z ]{2,20}:", bare):
+            prompt.append(bare)  # the Prompt continues on the next line
+        elif prompt:
+            break
+    return re.sub(r"\s*\[\d+(?:\s*[,;–-]\s*\d+)*\]", "", " ".join(prompt)).strip()
+
+
 def missing_sections(asset_type: AssetType, text: str) -> list[str]:
     """The required headings (REQUIRED_SECTIONS) a text lacks, e.g. ["CTA"]; [] for formats without any.
 
@@ -437,9 +505,9 @@ def _rewrite(state: GenerationState) -> GenerationState:
 
 
 def _finalize(state: GenerationState) -> GenerationState:
-    """Final node: cut video prompts to the clips asked for, turn the [n] markers (and reported sources) into
+    """Final node: cut video prompts to the clips asked for and fit each clip's length to its spoken line, turn the [n] markers (and reported sources) into
     citations; record the clichés that remain."""
-    draft = keep_asked_clips(state["req"], state["draft"])
+    draft = fit_clip_durations(state["req"], keep_asked_clips(state["req"], state["draft"]))
     if missing := missing_sections(state["req"].asset_type, draft):
         logger.warning("%s still lacks %s after %d drafts", state["req"].asset_type, missing, state.get("attempts", 1))
     if state["req"].grounded:

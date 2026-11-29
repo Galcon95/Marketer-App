@@ -182,16 +182,30 @@ Each clip is one video of 5-8 seconds in 9:16 (vertical) and has:
 - **Prompt**: what is seen, the camera, light and style, in English (video tools follow English best). The subject
   stays in the middle of the picture, with calm space above and below, because Reels, Shorts and TikTok cover the top
   and bottom with their buttons and the caption.
-- **Spoken line**: who speaks and the exact words (at most about 20 words, in the language of your brief).
+- **Duration**: set by the app from the spoken line (a calm voice speaks about two words per second, plus a short
+  pause), so the clip does not end in the middle of the sentence, e.g. "8 seconds (about 6 s of speech)". Choose at
+  least this length in the video tool. If you edit the spoken line, check the duration yourself; if the tool's longest
+  clip is shorter (Veo: 8 s), shorten the line.
+- **Spoken line**: who speaks and one complete sentence (at most about 16 words, in the language of your brief).
 - **Sound**: music style and background sounds.
 - **Avoid**: what the tool must not show (on-screen text, logos, distorted hands, ...).
 
 Click **Copy** on a clip and paste it into the video tool; make one video per clip. Put the clips together in the tool
 or in a video editor, then post the video with the **Caption** (it has its own **Copy**). Post it as a **Reel** (or
 Short) in 9:16, 1080×1920; for a normal feed post, crop it to 4:5 (1080×1350) in your video editor: the centred
-subject stays in the picture. Most video tools cannot make 4:5 directly. The prompts never show the
-book cover: add it yourself in the video tool as the start picture if you want it in the video. The humanizer does not
-rewrite video prompts, because a video tool reads them, not people.
+subject stays in the picture. Most video tools cannot make 4:5 directly. The humanizer does not rewrite video prompts,
+because a video tool reads them, not people.
+
+**Start frame with your cover.** The prompts never show the book cover, because a video tool would invent one. To
+have your real cover in the video:
+
+1. In the box of the clip you want, under its text, click **Create start frame**. For a text about several books,
+   choose the book whose cover it shows, then click **Create start frame** again.
+2. The app makes the first second of that clip as a 9:16 picture without text, with your cover in the scene (about
+   15 seconds, about $0.07, counted in your usage). It needs pictures to be switched on
+   ([Make an ad picture](#make-an-ad-picture)).
+3. The picture appears in the same clip box. Download it and upload it in the video tool as the **start frame** (first frame, image-to-video), then paste the
+   clip's prompt. The video then starts from your picture.
 
 ### Publish a post on your Facebook Page
 

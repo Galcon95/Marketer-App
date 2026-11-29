@@ -3,7 +3,9 @@
 /**
  * Ad pictures of an ad copy (inside its AssetCard): a form to make one with the image model (the book's cover in a
  * scene that fits the book, the ad's headline drawn in or no text, in a feed, story or wide format) and the pictures
- * made so far, each with download, delete and "Post to my Page" (a photo post with an editable caption, once). The
+ * made so far, each with download, delete and "Post to my Page" (a photo post with an editable caption, once).
+ * ClipStartFrames does the same for one clip of a video prompt, inside that clip's box: start frames (the clip's
+ * first second as a 9:16 still with the cover in the scene) to download and upload to the video tool. The
  * pictures need the access token, so they are loaded through lib/api.ts and shown from blob: URLs. When the server has
  * pictures switched off (IMAGE_PROVIDER=off, GET /health), no new ones can be made; without any, the panel is hidden.
  */
@@ -138,9 +140,6 @@ function AdImageForm({ asset, onClose, onCreated }: { asset: Asset; onClose: () 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const needsBook = asset.source_ids.length !== 1;
-  const sources = useApi(needsBook ? "sources" : null, () => api.listSources());
-  const books = (sources.data ?? []).filter((s) => s.status === "ready"
-    && (asset.source_ids.length === 0 || asset.source_ids.includes(s.id)));
 
   /** Ask the server for a picture (about 15 s); on success show it in the gallery and close the form. */
   async function create(e: FormEvent<HTMLFormElement>) {
@@ -201,15 +200,7 @@ function AdImageForm({ asset, onClose, onCreated }: { asset: Asset; onClose: () 
         {IMAGE_FORMATS.map((f) => `${f.label}: ${f.hint}`).join(" · ")}
       </span>
 
-      {needsBook && (
-        <div className="bc-field">
-          <label className="bc-label" htmlFor={`book-${asset.id}`}>Book whose cover it shows</label>
-          <select id={`book-${asset.id}`} name="book" className="bc-select" required defaultValue="">
-            <option value="" disabled>{sources.loading ? "Loading the books…" : "Choose a book"}</option>
-            {books.map((b) => <option key={b.id} value={b.id}>{bookTitle(b.filename)}</option>)}
-          </select>
-        </div>
-      )}
+      {needsBook && <BookSelect asset={asset} />}
 
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="bc-row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -224,11 +215,110 @@ function AdImageForm({ asset, onClose, onCreated }: { asset: Asset; onClose: () 
   );
 }
 
+/** The book whose cover goes into the picture, for an asset about several books (or all): a required select named
+ * "book" with the asset's ready books. */
+function BookSelect({ asset, id = `book-${asset.id}` }: { asset: Asset; id?: string }) {
+  const sources = useApi("sources", () => api.listSources());
+  const books = (sources.data ?? []).filter((s) => s.status === "ready"
+    && (asset.source_ids.length === 0 || asset.source_ids.includes(s.id)));
+  return (
+    <div className="bc-field">
+      <label className="bc-label" htmlFor={id}>Book whose cover it shows</label>
+      <select id={id} name="book" className="bc-select" required defaultValue="">
+        <option value="" disabled>{sources.loading ? "Loading the books…" : "Choose a book"}</option>
+        {books.map((b) => <option key={b.id} value={b.id}>{bookTitle(b.filename)}</option>)}
+      </select>
+    </div>
+  );
+}
+
+/** Scene text of a clip's start frames (core/ad_images.py), by which a clip finds its own pictures. */
+export const startFrameScene = (clip: number) => `Start frame of clip ${clip}`;
+
+/**
+ * The start frames of one clip of a video prompt, shown inside that clip's box (VideoPromptClips in AssetCard): a
+ * "Create start frame" button, a short confirmation with the cost (and the book, when the asset is about several),
+ * and the pictures made so far. The server reads the clip's Prompt line itself; nothing is typed. A start frame is
+ * the clip's first second as a 9:16 still with the book's cover in the scene, for the video tool's image-to-video.
+ * Hidden when the server has pictures switched off and the clip has none.
+ * @param asset The video prompt.
+ * @param clip The clip's number (1, 2, 3).
+ * @param images This clip's start frames, oldest first.
+ * @param onChange Called after one was made or deleted, to reload the asset's pictures.
+ */
+export function ClipStartFrames({ asset, clip, images, onChange }: {
+  asset: Asset; clip: number; images: AdImage[]; onChange: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const health = useApi("health:pictures", api.health);
+  const switchedOff = health.data?.services.find((s) => s.name === "images")?.detail.startsWith("off") ?? false;
+  const needsBook = asset.source_ids.length !== 1;
+
+  /** Ask the server for the start frame (about 15 s); on success show it here and close the confirmation. */
+  async function create(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      await api.createAdImage(asset.id, { clip, ...(needsBook ? { source_id: String(form.get("book") ?? "") } : {}) });
+      setOpen(false);
+      onChange();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (switchedOff && images.length === 0) return null;
+  return (
+    <div className="bc-stack" style={{ gap: 8, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+      {!open && (
+        <div className="bc-row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <Button size="sm" variant="secondary" icon={ImagePlus} onClick={() => setOpen(true)} disabled={switchedOff}>
+            Create start frame
+          </Button>
+          <span className="bc-hint" style={{ margin: 0 }}>
+            {switchedOff ? "Pictures are switched off on the server."
+              : "A picture of this clip's first second with your real book cover, to upload to the video tool as its first frame."}
+          </span>
+        </div>
+      )}
+      {open && (
+        <form onSubmit={create} className="bc-stack" style={{ gap: 10 }}>
+          {needsBook && <BookSelect asset={asset} id={`book-${asset.id}-${clip}`} />}
+          <span className="bc-hint" style={{ margin: 0 }}>
+            The first second of this clip as a 9:16 picture without text, with your book&rsquo;s cover in the scene.
+            Takes about 15 seconds and costs about $0.07, counted in your usage.
+          </span>
+          <div className="bc-row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <Button type="submit" size="sm" icon={ImagePlus} loading={busy}>{busy ? "Creating…" : "Create start frame"}</Button>
+            <Button size="sm" variant="ghost" icon={X} onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
+          </div>
+        </form>
+      )}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {images.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(160px, 100%), 1fr))", gap: 12 }}>
+          {[...images].reverse().map((image) => (
+            <AdImageTile key={image.id} image={image} onDeleted={onChange} isFrame />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * One picture: shown in its format (click: full size in a new tab), with headline, cost, download, delete and (when
  * `onPost` is given: a Page is connected and it is not posted yet) "Post to my Page"; once posted, a link to the post.
  */
-function AdImageTile({ image, onDeleted, onPost }: { image: AdImage; onDeleted: () => void; onPost?: () => void }) {
+function AdImageTile({ image, onDeleted, onPost, isFrame = false }: {
+  image: AdImage; onDeleted: () => void; onPost?: () => void; isFrame?: boolean;
+}) {
   const picture = useApi(`ad-image:${image.id}`, () => loadPicture(image.id));
   const [error, setError] = useState<string | null>(null);
   const format = IMAGE_FORMATS.find((f) => f.value === image.format);
@@ -261,13 +351,15 @@ function AdImageTile({ image, onDeleted, onPost }: { image: AdImage; onDeleted: 
         </div>
       )}
       <figcaption className="bc-stack" style={{ gap: 4 }}>
-        <span style={{ fontSize: 13, overflowWrap: "anywhere" }}>{image.headline || <em className="bc-hint">no text</em>}</span>
+        <span style={{ fontSize: 13, overflowWrap: "anywhere" }}>
+          {isFrame ? image.scene : image.headline || <em className="bc-hint">no text</em>}
+        </span>
         <div className="bc-row" style={{ gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           <Badge mono>{format ? `${format.label} ${format.ratio}` : image.format}</Badge>
           {image.cost != null && <span className="bc-hint" style={{ margin: 0 }}>{formatUsd(image.cost)}</span>}
           <span style={{ flex: 1 }} />
           {picture.data && (
-            <a href={picture.data} download={`ad-${image.format}-${image.id}.png`} className="bc-btn bc-btn-ghost bc-btn-sm"
+            <a href={picture.data} download={isFrame ? `start-frame-${image.id}.png` : `ad-${image.format}-${image.id}.png`} className="bc-btn bc-btn-ghost bc-btn-sm"
               title="Download the PNG" aria-label="Download the picture">
               <Download size={14} className="bc-ico" aria-hidden />
             </a>

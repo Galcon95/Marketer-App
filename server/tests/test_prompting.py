@@ -128,6 +128,40 @@ def test_extra_clips_are_cut_to_the_number_asked_for_and_the_caption_stays():
     assert generation.keep_asked_clips(blurb, example) == example  # other formats untouched
 
 
+@pytest.mark.parametrize("spoken,expected", [
+    ('a calm narrator, off screen: "One window, one seed, and no idea what I was doing." [1]', (8, 6)),  # 11 words
+    ('a narrator: "Trust grows slowly."', (5, 2)),
+    ('a narrator: "City Management is about enabling agency and participation for all citizens."', (8, 6)),
+    ('a narrator: „Vertrauen wächst in kleinen Momenten, nicht durch große Worte.“', (8, 5)),  # German quotes
+    ("none", (5, 0)),
+    ('a narrator: "' + "word " * 40 + '"', (15, 20)),  # too long for any clip: the longest, the author shortens it
+])
+def test_a_clip_is_long_enough_for_its_spoken_line_to_end(spoken, expected):
+    assert generation.clip_seconds(spoken) == expected
+
+
+def test_the_duration_lines_are_set_from_the_spoken_lines():
+    text = ("CLIP 1\nDuration: 5 seconds, vertical 9:16.\nPrompt: A room.\n"
+            'Spoken line: a narrator: "One window, one seed, and no idea what I was doing, really, at all." [1]\n\n'
+            "CLIP 2\nDuration: 8 seconds, vertical 9:16.\nPrompt: A park.\nSpoken line: none\n\nCAPTION: x")
+    fitted = generation.fit_clip_durations(GenerateRequest(asset_type="video_prompt", brief="x"), text)
+    assert "Duration: 10 seconds, vertical 9:16 (about 7 s of speech)." in fitted  # 14 words: 7 s + pause > 8
+    assert "Duration: 5 seconds, vertical 9:16." in fitted
+    assert generation.fit_clip_durations(GenerateRequest(asset_type="blurb", brief="x"), text) == text
+    example = generation.FORMAT_EXAMPLES["video_prompt"]  # the worked example already shows fitted durations
+    assert generation.fit_clip_durations(GenerateRequest(asset_type="video_prompt", brief="x"), example) == example
+
+
+def test_the_prompt_line_of_one_clip_is_read_without_markers():
+    example = generation.FORMAT_EXAMPLES["video_prompt"]
+    first, second = generation.clip_prompt(example, 1), generation.clip_prompt(example, 2)
+    assert first.startswith("Close-up of a woman in her thirties") and first.endswith("shallow depth of field.")
+    assert second.startswith("The same windowsill months later")
+    assert generation.clip_prompt(example, 3) == "" and generation.clip_prompt("An edited text.", 1) == ""
+    edited = "**CLIP 1**\nPrompt: A kitchen at dawn [1],\nslow push-in.\nSound: rain."
+    assert generation.clip_prompt(edited, 1) == "A kitchen at dawn, slow push-in."  # joined, marker removed
+
+
 def test_a_video_prompt_without_its_clip_lines_is_written_once_more():
     example = generation.FORMAT_EXAMPLES["video_prompt"]
     without_sound = "\n".join(line for line in example.splitlines() if not line.startswith("Sound:"))
