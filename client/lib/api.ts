@@ -28,11 +28,11 @@ export type UploadStore = "supabase" | "server";
 /** Kinds of marketing content the generator can produce. */
 export type AssetType =
   | "blurb" | "social_post" | "social_reply" | "video_script" | "youtube_video"
-  | "newsletter" | "ad_copy" | "lead_magnet" | "persona" | "reader_question";
+  | "newsletter" | "ad_copy" | "lead_magnet" | "persona" | "reader_question" | "video_prompt";
 /** Writing style options for generated assets (mirror server/app/core/schemas.py). */
 export type Tone = "neutral" | "inspiring" | "friendly" | "professional" | "punchy" | "literary";
 export type Length = "short" | "standard" | "long"; // not used for social posts and replies (the platform decides)
-export type Platform = "x" | "linkedin" | "instagram" | "facebook" | "tiktok" | "youtube"; // for posts, replies, video scripts
+export type Platform = "x" | "linkedin" | "instagram" | "facebook" | "tiktok" | "youtube"; // for posts, replies, videos
 
 /** Status of one backend dependency (API, vector DB, LLM); `detail` is a human-readable note. */
 export interface ServiceStatus { name: string; ok: boolean; detail: string }
@@ -617,6 +617,7 @@ export const ASSET_TYPES: { value: AssetType; label: string; group: AssetGroup }
   { value: "social_reply", label: "Reply to a post", group: "Social media" },
   { value: "reader_question", label: "Question for my readers", group: "Social media" },
   { value: "video_script", label: "Short video script (Reels · TikTok · Shorts)", group: "Social media" },
+  { value: "video_prompt", label: "Video prompts for AI video (OpenArt · Veo · Kling)", group: "Social media" },
   { value: "youtube_video", label: "YouTube video page (titles · description · tags)", group: "Social media" },
   { value: "newsletter", label: "Newsletter", group: "Email" },
   { value: "lead_magnet", label: "Lead magnet", group: "Email" },
@@ -672,6 +673,13 @@ export const ASSET_TYPE_INFO: Record<AssetType, { short: string; detail: string 
     short: "Script for a 30-60 second vertical video: hook, scenes, voice-over, caption.",
     detail: "For Instagram Reels, TikTok and YouTube Shorts. You film or assemble it yourself from the scenes "
       + "(visual, voice-over, on-screen text). Brief tip: the first 3 seconds decide everything, so give it a surprising angle.",
+  },
+  video_prompt: {
+    short: "Ready-to-paste prompts for an AI video tool: 1-3 clips with picture, spoken line and sound.",
+    detail: "For OpenArt, Veo, Kling, Seedance or Wan. Each clip is one generation of 5-8 seconds in 9:16: copy it "
+      + "with its Copy button and paste it into the video tool; put the clips together there or in a video editor and "
+      + "post the video with the caption. Clips = how many. Brief tip: name one idea or scene from the book, not the "
+      + "whole book.",
   },
   youtube_video: {
     short: "Title options, description, chapters and tags for a longer YouTube video.",
@@ -755,9 +763,55 @@ export function platformFromUrl(url: string): DiscussionPlatform | null {
 }
 
 /** True for asset types made for a platform (a platform is chosen instead of a length): posts, replies,
- * reader questions, video scripts. */
+ * reader questions, video scripts, video prompts (the platform of their caption). */
 export function usesPlatform(type: AssetType) {
-  return type === "social_post" || type === "social_reply" || type === "reader_question" || type === "video_script";
+  return type === "social_post" || type === "social_reply" || type === "reader_question" || type === "video_script"
+    || type === "video_prompt";
+}
+
+/** The length choice of video prompts: the number of clips (server/generation.py SIZES). */
+export const CLIP_COUNTS: { value: Length; label: string }[] = [
+  { value: "short", label: "1 clip" },
+  { value: "standard", label: "2 clips" },
+  { value: "long", label: "3 clips" },
+];
+
+/** One clip of a video prompt asset: its heading ("CLIP 1") and its lines (Duration, Prompt, Spoken line, ...). */
+export interface VideoClip { title: string; body: string }
+
+/**
+ * Split a video prompt asset into its clips and its caption, so each clip can be copied on its own into the video
+ * tool. A clip starts at a line "CLIP n" (also with stray Markdown such as **CLIP 1** or ## CLIP 1); the caption
+ * starts at "CAPTION:". Citation markers stay (the card shows them; copying removes them).
+ * @param text The asset text.
+ * @returns The clips in order and the caption text ("" when there is none); no clips when the text has no
+ *   "CLIP n" line (an edited text, for example: the card then shows the plain text).
+ */
+export function videoPromptParts(text: string): { clips: VideoClip[]; caption: string } {
+  const clips: VideoClip[] = [];
+  let caption: string[] | null = null;
+  let current: { title: string; lines: string[] } | null = null;
+  const close = () => { if (current) clips.push({ title: current.title, body: current.lines.join("\n").trim() }); };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/^[\s*#]+/, "").replace(/\*\*/g, "").trimEnd();
+    const clip = /^CLIP\s+(\d+)\b/i.exec(line);
+    const cap = /^CAPTION\s*:\s*(.*)$/i.exec(line);
+    if (clip) {
+      close();
+      current = { title: `Clip ${clip[1]}`, lines: [] };
+      caption = null;
+    } else if (cap) {
+      close();
+      current = null;
+      caption = cap[1] ? [cap[1]] : [];
+    } else if (caption) {
+      caption.push(raw.trim());
+    } else if (current) {
+      current.lines.push(raw.trim());
+    }
+  }
+  close();
+  return { clips, caption: (caption ?? []).join("\n").trim() };
 }
 
 /** True for asset types whose text is checked against the platform's character limit (posts, reader questions,

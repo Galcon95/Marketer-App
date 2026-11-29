@@ -45,3 +45,22 @@ Chapters:
 
 Tags:
 windowsill garden, urban gardening, gardening memoir, book review, indoor plants, grow tomatoes, small space garden, patience, nature writing, booktube
+
+## video_prompt
+
+CLIP 1
+Duration: 8 seconds, vertical 9:16.
+Prompt: Close-up of a woman in her thirties with short dark hair and a green wool jumper, pressing a single seed into a cracked clay pot on the windowsill of a small city flat. Rain runs down the glass behind her, rooftops blur in the distance. Slow push-in from a medium shot to her hands, subject centred, calm space above and below. Soft grey morning light, quiet and hopeful mood, natural colours, realistic film look with shallow depth of field.
+Spoken line: a calm female narrator, off screen: "I had one window, one seed, and no idea what I was doing." [1]
+Sound: soft acoustic guitar, rain on the window, a distant tram.
+Avoid: on-screen text, subtitles, logos, watermarks, distorted hands or faces, a garden or open fields.
+
+CLIP 2
+Duration: 8 seconds, vertical 9:16.
+Prompt: The same windowsill months later: a tall tomato plant fills the frame, one red tomato hangs among green leaves. The woman with short dark hair and a green wool jumper leans in and smiles at it. Slow orbit around the plant, plant centred, calm space above and below. Warm late-afternoon sunlight through the window, golden and calm, natural colours, realistic film look with shallow depth of field.
+Spoken line: a calm female narrator, off screen: "A year later, one stubborn tomato taught me more about patience than anyone." [2]
+Sound: the same acoustic guitar, warmer, birds outside, a kettle in the background.
+Avoid: on-screen text, subtitles, logos, watermarks, distorted hands or faces, more than one tomato plant.
+
+CAPTION: One window, one seed, one year. A small memoir about patience and soil. #gardening #memoir #booktok
+

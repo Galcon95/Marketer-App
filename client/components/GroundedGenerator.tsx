@@ -9,7 +9,8 @@
 import { useState, type KeyboardEvent, type SubmitEvent } from "react";
 import { Info, Sparkles } from "lucide-react";
 import {
-  api, ASSET_TYPE_GROUPS, ASSET_TYPE_INFO, assetTypeLabel, errorMessage, humanizeLabel, LENGTHS, PLATFORMS, TONES, usesPlatform,
+  api, ASSET_TYPE_GROUPS, ASSET_TYPE_INFO, assetTypeLabel, CLIP_COUNTS, errorMessage, humanizeLabel, LENGTHS, PLATFORMS, TONES,
+  usesPlatform,
   type AssetType, type Length, type Platform, type Tone,
 } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -22,6 +23,7 @@ const BRIEF_EXAMPLES: Record<AssetType, string> = {
   social_post: "e.g. Make people curious about the book's central idea, with a short quote",
   social_reply: "e.g. Agree partly, but add the book's view that both sides can be combined",
   video_script: "e.g. Why this old book still answers today's problem; end with a question to comment on",
+  video_prompt: "e.g. The scene where trust between a human and an AI is earned in a small everyday moment",
   youtube_video: "e.g. A 8-minute video explaining the book's central idea for beginners",
   newsletter: "e.g. Introduce the book to readers interested in housing and city life; call to action: read chapter I",
   ad_copy: "e.g. Ads for people frustrated with expensive city rents",
@@ -33,7 +35,8 @@ const BRIEF_EXAMPLES: Record<AssetType, string> = {
 /**
  * Form for grounded (RAG) generation plus the list of grounded assets, newest first.
  * Options adapt to the asset type: social posts, replies, reader questions and video scripts choose a platform (which
- * decides length and style), other types a length; replies take the post to answer plus an optional
+ * decides length and style), other types a length; video prompts choose both (the platform of the caption and the
+ * number of clips); replies take the post to answer plus an optional
  * angle, all other types a brief (with an example that fits the type). With a book selected, it
  * generates from that book only and lists only that book's assets. The list shows the selected asset
  * type only ("Show all types" lifts that), and switching the type clears the brief and the pasted post,
@@ -55,6 +58,8 @@ export default function GroundedGenerator({ refresh, bookId, onChange }: {
   const [error, setError] = useState<string | null>(null);
   const isReply = assetType === "social_reply";
   const isReaderQuestion = assetType === "reader_question"; // its platform starts at Facebook (the Page)
+  const isVideoPrompt = assetType === "video_prompt"; // platform (for the caption) and the number of clips
+  const defaultPlatform = isReaderQuestion ? "facebook" : isVideoPrompt ? "youtube" : undefined;
 
   /** Form submit: request a grounded asset with the chosen type, options and brief (or post + angle). */
   async function submit(e: SubmitEvent<HTMLFormElement>) {
@@ -74,6 +79,7 @@ export default function GroundedGenerator({ refresh, bookId, onChange }: {
         ...(bookId ? { source_ids: [bookId] } : {}),
         ...(usesPlatform(assetType) ? { platform: get("platform") as Platform } : { length: get("length") as Length }),
         ...(isReply ? { reply_to: get("reply_to"), length: get("length") as Length } : {}),
+        ...(isVideoPrompt ? { length: get("length") as Length } : {}), // the number of clips
       });
       onChange();
     } catch (err) {
@@ -119,9 +125,11 @@ export default function GroundedGenerator({ refresh, bookId, onChange }: {
                 {showInfo && <p className="bc-type-detail">{ASSET_TYPE_INFO[assetType].detail}</p>}
               </div>
               {usesPlatform(assetType)
-                ? <Field key={`platform-${isReaderQuestion}`} name="platform" as="select" label="Platform"
-                    options={PLATFORMS} defaultValue={isReaderQuestion ? "facebook" : undefined} />
+                ? <Field key={`platform-${defaultPlatform}`} name="platform" as="select"
+                    label={isVideoPrompt ? "Video for" : "Platform"} options={PLATFORMS} defaultValue={defaultPlatform} />
                 : <Segmented name="length" label="Length" options={LENGTHS} defaultValue="standard" />}
+              {/* Video prompts: the length is the number of clips (one generation each in the video tool). */}
+              {isVideoPrompt && <Segmented name="length" label="Clips" options={CLIP_COUNTS} defaultValue="standard" />}
               {/* Replies: the platform sets the style, the length is chosen (X and TikTok keep their character limit). */}
               {isReply && <Segmented name="length" label="Reply length" options={LENGTHS} defaultValue="standard" />}
               <Field name="tone" as="select" label="Tone" options={TONES} />

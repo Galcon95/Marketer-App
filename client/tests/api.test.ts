@@ -10,7 +10,7 @@ const TOKEN = "test-access-token";
 vi.mock("../lib/supabase", () => ({ accessToken: async () => TOKEN, signOut: vi.fn() }));
 import {
   adHeadlines, API_URL, ApiError, api, assetTypeLabel, bookTitle, cleanText, errorMessage, fileBlobUrl, filePath, hasCharLimit, humanizeLabel,
-  locationLabel, platformFromUrl, startGuestDemo, usesPlatform,
+  locationLabel, platformFromUrl, startGuestDemo, usesPlatform, videoPromptParts,
 } from "../lib/api";
 
 describe("bookTitle", () => {
@@ -60,6 +60,41 @@ describe("asset type rules", () => {
   it("applies character limits to posts and replies only", () => {
     expect(hasCharLimit("social_reply")).toBe(true);
     expect(hasCharLimit("video_script")).toBe(false);
+    expect(hasCharLimit("video_prompt")).toBe(false);
+  });
+  it("lets video prompts choose a platform for their caption", () => {
+    expect(usesPlatform("video_prompt")).toBe(true);
+  });
+});
+
+describe("videoPromptParts", () => {
+  const text = [
+    "CLIP 1",
+    "Duration: 8 seconds, vertical 9:16.",
+    "Prompt: A woman presses a seed into a clay pot.",
+    'Spoken line: a calm narrator: "One window, one seed." [1]',
+    "",
+    "**CLIP 2**",
+    "Prompt: The same windowsill, a year later.",
+    "",
+    "CAPTION: One window, one year. [2]",
+    "#gardening #booktok",
+  ].join("\n");
+
+  it("splits the clips and the caption", () => {
+    const { clips, caption } = videoPromptParts(text);
+    expect(clips.map((c) => c.title)).toEqual(["Clip 1", "Clip 2"]);
+    expect(clips[0].body).toBe('Duration: 8 seconds, vertical 9:16.\nPrompt: A woman presses a seed into a clay pot.\n'
+      + 'Spoken line: a calm narrator: "One window, one seed." [1]');
+    expect(clips[1].body).toBe("Prompt: The same windowsill, a year later.");
+    expect(caption).toBe("One window, one year. [2]\n#gardening #booktok");
+  });
+  it("finds no clips in a text without CLIP lines (shown as plain text)", () => {
+    expect(videoPromptParts("Just an edited text.")).toEqual({ clips: [], caption: "" });
+  });
+  it("tolerates Markdown headings and Windows line endings", () => {
+    const { clips } = videoPromptParts("## CLIP 1\r\nPrompt: A.\r\n## Clip 2\r\nPrompt: B.");
+    expect(clips).toEqual([{ title: "Clip 1", body: "Prompt: A." }, { title: "Clip 2", body: "Prompt: B." }]);
   });
 });
 

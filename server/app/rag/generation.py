@@ -10,10 +10,13 @@
                              request (brief, or the post + angle), book background and numbered excerpts
               (Generation)   ChatOpenAI (via OpenRouter) writes the asset and cites excerpts as [n]
     check_style              finds AI-typical clichés ("Imagine a world", "Dive into", emoji piles, ...) and, for
-                             video scripts and YouTube pages, missing section headings: then generate runs once more
+                             video scripts, video prompts and YouTube pages, missing section headings: then generate
+                             runs once more
     rewrite                  the humanizer, at humanize ≥ 60: posts, reader questions and replies always, other
-                             formats when clichés were found; rewrites once, keeping facts, quotes and markers
-    finalize                 turns the [n] markers into citations and records the clichés that remain
+                             formats when clichés were found (never video prompts: a video model reads them);
+                             rewrites once, keeping facts, quotes and markers
+    finalize                 cuts video prompts to the number of clips asked for, turns the [n] markers into
+                             citations and records the clichés that remain
 
 The "humanize" setting (0-100) adds style guidance to the prompt (see core/style.py) and raises the
 temperature slightly, so higher values read less like typical AI marketing copy.
@@ -69,6 +72,7 @@ FORMAT_EXAMPLES: dict[AssetType, str] = prompt_files.table("generation_format_ex
 REQUIRED_SECTIONS: dict[AssetType, list[str]] = {
     "video_script": ["HOOK", "SCENE 1", "Visual:", "Voice-over:", "On-screen text:", "CTA", "CAPTION"],
     "youtube_video": ["Title options:", "Description:", "Chapters:", "Tags:"],
+    "video_prompt": ["CLIP 1", "Duration:", "Prompt:", "Spoken line:", "Sound:", "Avoid:", "CAPTION"],
 }
 
 # The {size} per asset type and length (short, standard, long).
@@ -79,6 +83,7 @@ SIZES: dict[str, tuple[str, str, str]] = {
     "ad_copy": ("8-15", "15-30", "30-50"),
     "lead_magnet": ("3", "5", "8"),
     "persona": ("100-150", "200-300", "350-450"),
+    "video_prompt": ("1 clip", "2 clips", "3 clips"),  # one clip = one generation in the video tool
 }
 LENGTH_INDEX: dict[Length, int] = {"short": 0, "standard": 1, "long": 2}
 
@@ -123,7 +128,7 @@ class GenerationState(TypedDict, total=False):
     draft: str  # the model's text with its original [n] excerpt numbers
     used: list[int]  # excerpt numbers the model reported as used (structured output)
     ai_tells: list[str]  # AI-typical phrases found in the draft (check_style) / final text (finalize)
-    missing_sections: list[str]  # required headings the draft lacks (check_style; video_script, youtube_video)
+    missing_sections: list[str]  # required headings the draft lacks (check_style; REQUIRED_SECTIONS)
     attempts: int  # drafts checked so far; a draft without its required headings is written once more
     rewritten: bool  # True after the rewrite step ran (it runs at most once)
     text: str  # the generated asset text, citation markers renumbered
@@ -171,7 +176,7 @@ def create_asset(project_id: str, req: GenerateRequest) -> Asset:
         tone=req.tone,
         length=req.length,
         audience=req.audience,
-        platform=req.platform if req.asset_type in ("social_post", "social_reply", "reader_question", "video_script") else None,
+        platform=req.platform if req.asset_type in PLATFORM_TYPES else None,
         source_ids=req.source_ids or [],
         reply_to=req.reply_to,
         search_query=result.get("query", ""),
@@ -237,6 +242,9 @@ def build_instructions(req: GenerateRequest) -> str:
         text = template.format(platform=PLATFORM_REPLY_LENGTH[req.length][req.platform])
     elif req.asset_type == "video_script":
         text = template.format(platform=PLATFORM_VIDEO[req.platform])
+    elif req.asset_type == "video_prompt":  # the length is the number of clips, the platform is for the caption
+        text = template.format(size=SIZES[req.asset_type][LENGTH_INDEX[req.length]],
+                               platform=PLATFORM_VIDEO[req.platform])
     else:
         text = template.format(size=SIZES[req.asset_type][LENGTH_INDEX[req.length]])
     if TONES[req.tone]:
@@ -247,6 +255,30 @@ def build_instructions(req: GenerateRequest) -> str:
         text += ("\n\nExample of the format only (a made-up book: take the structure and labels from it, never its "
                  f"content):\n<example>\n{example}\n</example>")
     return text
+
+
+def keep_asked_clips(req: GenerateRequest, text: str) -> str:
+    """Video prompts: drop the clips beyond the number asked for (1, 2 or 3 by the length), keeping the caption.
+
+    The model tends to copy the clip count of the worked example (two) even when one clip is asked for; cutting the
+    extra clips in code is reliable where another instruction is not. Each clip stands on its own and the first one
+    is the hook, so the first clips are kept. Other formats and texts with no more clips than asked come back as
+    they are.
+    """
+    if req.asset_type != "video_prompt":
+        return text
+    asked = LENGTH_INDEX[req.length] + 1
+    lines = text.splitlines()
+    clip_starts = [i for i, line in enumerate(lines) if re.match(r"^[\s*#]*CLIP\s+\d+\b", line, re.IGNORECASE)]
+    if len(clip_starts) <= asked:
+        return text
+    caption = next((i for i, line in enumerate(lines) if re.match(r"^[\s*#]*CAPTION\b", line, re.IGNORECASE)), None)
+    kept = lines[:clip_starts[asked]]
+    while kept and not kept[-1].strip():  # one blank line before the caption, not the cut clip's gap as well
+        kept.pop()
+    if caption is not None and caption > clip_starts[asked]:
+        kept += [""] + lines[caption:]
+    return "\n".join(kept).strip()
 
 
 def missing_sections(asset_type: AssetType, text: str) -> list[str]:
@@ -261,10 +293,19 @@ def missing_sections(asset_type: AssetType, text: str) -> list[str]:
 # Posts and replies: the humanizer rewrites them always (from humanize REWRITE_FROM on), not only on found clichés.
 POST_TYPES = {"social_post", "social_reply", "reader_question"}
 
+# Never rewritten by the humanizer: video prompts are read by a video model, not by people. A rewrite towards a
+# casual human voice would loosen the precise camera, light and style words the model needs (the spoken line and
+# the caption still follow the style guidance of the first draft).
+NOT_REWRITTEN = {"video_prompt"}
+
+# Formats that name a platform (posts, replies, video scripts; video prompts for their caption); saved with the asset.
+PLATFORM_TYPES = {"social_post", "social_reply", "reader_question", "video_script", "video_prompt"}
+
 
 def emojis_are_normal(req: GenerateRequest) -> bool:
-    """True for formats where several emojis are normal: Instagram and TikTok posts/replies, and short video scripts."""
-    if req.asset_type == "video_script":
+    """True for formats where several emojis are normal: Instagram and TikTok posts/replies, short video scripts and
+    the captions of video prompts."""
+    if req.asset_type in ("video_script", "video_prompt"):
         return True
     return req.asset_type in POST_TYPES and req.platform in ("instagram", "tiktok")
 
@@ -372,11 +413,13 @@ def _check_style(state: GenerationState) -> GenerationState:
 def _after_check(state: GenerationState) -> str:
     """Edge after check_style: write the draft once more if required headings are missing; else rewrite once
     (style.should_rewrite: posts and replies always from humanize REWRITE_FROM on, other formats only when clichés
-    were found); else finalize."""
+    were found; never NOT_REWRITTEN formats); else finalize."""
     if state["missing_sections"] and state["attempts"] < 2:
         logger.info("%s draft lacks %s; writing it once more", state["req"].asset_type, state["missing_sections"])
         return "generate"
     req = state["req"]
+    if req.asset_type in NOT_REWRITTEN:
+        return "finalize"
     if should_rewrite(state["ai_tells"], req.humanize, req.asset_type in POST_TYPES) and not state.get("rewritten"):
         return "rewrite"
     return "finalize"
@@ -394,8 +437,9 @@ def _rewrite(state: GenerationState) -> GenerationState:
 
 
 def _finalize(state: GenerationState) -> GenerationState:
-    """Final node: turn the [n] markers (and reported sources) into citations; record the clichés that remain."""
-    draft = state["draft"]
+    """Final node: cut video prompts to the clips asked for, turn the [n] markers (and reported sources) into
+    citations; record the clichés that remain."""
+    draft = keep_asked_clips(state["req"], state["draft"])
     if missing := missing_sections(state["req"].asset_type, draft):
         logger.warning("%s still lacks %s after %d drafts", state["req"].asset_type, missing, state.get("attempts", 1))
     if state["req"].grounded:

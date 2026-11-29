@@ -136,13 +136,15 @@ Open **Content Studio** → **Single asset** ("From your books").
 1. Choose the **Asset type**:
    - *Sell*: **Blurb / product description**, **Ad copy**.
    - *Social media*: **Social post**, **Reply to a post**, **Question for my readers**, **Short video script**
-     (Reels, TikTok, Shorts), **YouTube video page** (titles, description, tags).
+     (Reels, TikTok, Shorts), **Video prompts for AI video** (OpenArt, Veo, Kling; see
+     [Make video prompts for an AI video tool](#make-video-prompts-for-an-ai-video-tool)), **YouTube video page**
+     (titles, description, tags).
    - *Email*: **Newsletter**, **Lead magnet**.
    - *Plan*: **Audience persona**.
    - Types marked "coming soon" (carousels, GIFs, short videos) cannot be chosen yet. The ⓘ button explains what each
      type is for.
 2. Choose the **Platform** (for posts, replies, reader questions and video scripts) or the **Length** (Short,
-   Standard, Long).
+   Standard, Long). Video prompts have both: **Video for** (where you post the video) and **Clips** (1, 2 or 3).
 3. Choose the **Tone** (Neutral, Inspiring, Friendly, Professional, Punchy, Literary) and, if you like, a **Target
    audience**.
 4. Set **How human?** (see [How human should it sound](#how-human-should-it-sound)).
@@ -164,6 +166,32 @@ platform), the citations, the tokens and the cost.
 - The trash icon deletes the text.
 - A "human N" badge in a warning colour means some typical AI wording is left: edit it, or generate again with a
   higher "How human?".
+
+### Make video prompts for an AI video tool
+
+The app does not make the video itself. It writes prompts from your book that you paste into an AI video tool such
+as OpenArt, Veo, Kling, Seedance or Wan, which makes the video with your credits there.
+
+1. In **Single asset**, choose **Video prompts for AI video**.
+2. Choose **Video for** (YouTube Shorts, Reels, TikTok, ...: this shapes the caption) and **Clips** (1, 2 or 3).
+3. Write the **Brief**: one idea or scene from the book works best, not the whole book.
+4. Click **Generate from sources**.
+
+Each clip is one video of 5-8 seconds in 9:16 (vertical) and has:
+
+- **Prompt**: what is seen, the camera, light and style, in English (video tools follow English best). The subject
+  stays in the middle of the picture, with calm space above and below, because Reels, Shorts and TikTok cover the top
+  and bottom with their buttons and the caption.
+- **Spoken line**: who speaks and the exact words (at most about 20 words, in the language of your brief).
+- **Sound**: music style and background sounds.
+- **Avoid**: what the tool must not show (on-screen text, logos, distorted hands, ...).
+
+Click **Copy** on a clip and paste it into the video tool; make one video per clip. Put the clips together in the tool
+or in a video editor, then post the video with the **Caption** (it has its own **Copy**). Post it as a **Reel** (or
+Short) in 9:16, 1080×1920; for a normal feed post, crop it to 4:5 (1080×1350) in your video editor: the centred
+subject stays in the picture. Most video tools cannot make 4:5 directly. The prompts never show the
+book cover: add it yourself in the video tool as the start picture if you want it in the video. The humanizer does not
+rewrite video prompts, because a video tool reads them, not people.
 
 ### Publish a post on your Facebook Page
 

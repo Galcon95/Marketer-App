@@ -11,7 +11,7 @@ import { useState } from "react";
 import { AlertTriangle, Check, Copy, ExternalLink, Pencil, Send, ShieldCheck, Sparkles, Trash2, UserCheck, Users, X } from "lucide-react";
 import {
   api, assetTypeLabel, cleanText, errorMessage, hasCharLimit, humanizeLabel, isFacebookPost, locationLabel, PLATFORMS,
-  type Asset, type Citation, type FacebookStatus, type VerifyItem,
+  videoPromptParts, type Asset, type Citation, type FacebookStatus, type VerifyItem,
 } from "@/lib/api";
 import AdImagePanel from "./AdImagePanel";
 import { PageLink } from "./BookCover";
@@ -62,6 +62,53 @@ export function TextWithMarkers({ text }: { text: string }) {
 }
 
 /**
+ * A video prompt asset split into its clips and caption (videoPromptParts), each with its own Copy button: the
+ * author pastes one clip at a time into the video tool (OpenArt, Veo, Kling, ...), because each clip is one
+ * generation there. Copying removes the citation markers. A text without "CLIP n" lines (e.g. edited into another
+ * shape) is shown as plain text.
+ * @param text The asset text.
+ */
+export function VideoPromptClips({ text }: { text: string }) {
+  const [copied, setCopied] = useState<string | null>(null); // title of the part just copied
+  const [failed, setFailed] = useState(false);
+  const { clips, caption } = videoPromptParts(text);
+  if (!clips.length) return <TextWithMarkers text={text} />;
+
+  /** Copy one part without citation markers; "Copied" shows on its button for two seconds. */
+  async function copyPart(title: string, part: string) {
+    try {
+      await navigator.clipboard.writeText(cleanText(part));
+      setCopied(title);
+      setFailed(false);
+      setTimeout(() => setCopied((c) => (c === title ? null : c)), 2000);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  const parts = [...clips, ...(caption ? [{ title: "Caption", body: caption }] : [])];
+  return (
+    <div className="bc-stack" style={{ gap: 8 }}>
+      {parts.map((part) => (
+        <div key={part.title} className="bc-cite-src" style={{ borderLeft: 0, borderRadius: "var(--radius-md)" }}>
+          <div className="bc-row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <div className="bc-label">{part.title}</div>
+            <Button variant="ghost" size="sm" icon={copied === part.title ? Check : Copy}
+              onClick={() => copyPart(part.title, part.body)}
+              title={part.title === "Caption" ? "Copy the caption for posting the finished video"
+                : "Copy this clip without citation markers, to paste into the video tool"}>
+              {copied === part.title ? "Copied" : "Copy"}
+            </Button>
+          </div>
+          <TextWithMarkers text={part.body} />
+        </div>
+      ))}
+      {failed && <ErrorNote>Could not copy to the clipboard.</ErrorNote>}
+    </div>
+  );
+}
+
+/**
  * A generated asset with its sources and actions.
  * Shows the post it replies to (replies), the asset text with superscript citation markers, its
  * cited sources (numbered like the markers), the "how human" level with any AI-typical wording left,
@@ -69,7 +116,8 @@ export function TextWithMarkers({ text }: { text: string }) {
  * for social posts and replies), and actions: Copy (publishable text without markers), Edit (save
  * a changed text), Verify (check each sentence against the project's sources, POST /verify) and
  * Delete. Reader questions and Facebook posts also get "Publish to my Facebook Page" when the Page is connected
- * (admin only); once published, the card links to the post instead. Ad copies get their ad pictures (AdImagePanel).
+ * (admin only); once published, the card links to the post instead. Ad copies get their ad pictures (AdImagePanel),
+ * video prompts one box with a Copy button per clip (VideoPromptClips).
  * @param asset The asset to display.
  * @param onChange Called after the asset was edited, deleted or published, to reload the asset list.
  * @param facebook The user's Facebook Page status (undefined = not loaded: no Publish button).
@@ -187,7 +235,7 @@ export default function AssetCard({ asset, onChange, facebook }: {
       )}
 
       {draft === null ? (
-        <TextWithMarkers text={asset.text} />
+        asset.asset_type === "video_prompt" ? <VideoPromptClips text={asset.text} /> : <TextWithMarkers text={asset.text} />
       ) : (
         <div className="bc-stack" style={{ gap: 8 }}>
           <textarea className="bc-textarea" rows={Math.min(16, Math.max(4, draft.split("\n").length + 2))}

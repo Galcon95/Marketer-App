@@ -70,7 +70,8 @@ Status as of 2026-11-27. Live: client on Vercel, server on Render (see README, "
 - `POST /projects/{id}/search` returns the top-k passages with similarity scores.
 
 ### Grounded asset generator (LangGraph), in the Content Studio's "Single asset" tab
-- Asset types: **blurb, social post, social reply, video script, YouTube video page, newsletter, ad copy, lead magnet, persona**.
+- Asset types: **blurb, social post, social reply, video script, video prompts, YouTube video page, newsletter, ad copy, lead magnet, persona**.
+- **Video prompts for AI video tools** (OpenArt, Veo, Kling, Seedance, Wan): 1-3 clips of 5-8 s in 9:16, each with Prompt (subject, action, setting, camera, light, style; in English), Spoken line (≤ 20 words, from the book), Sound and Avoid, plus a caption for the chosen platform. Each clip has its own Copy button in the card; the author makes the video in the tool (no video API in the app, no cost per video here). Recurring people and places are described the same way in every clip so the clips match; the humanizer never rewrites them (a video model reads them).
 - Platforms: X, LinkedIn, Instagram, Facebook, TikTok and YouTube, each with its own length and style rules for posts, replies and short videos.
 - Tones: neutral, inspiring, friendly, professional, punchy, literary. Lengths: short, standard, long.
 - **Grounded** mode retrieves excerpts and cites them. **Zero-shot** mode writes without excerpts.
@@ -452,7 +453,7 @@ Three layers, all in code and on every request (never left to the model):
 
 ### Prompt engineering choices
 - **Temperature per task, not per module** (`core/llm.TEMPERATURES`): 0.0 for steps that must be faithful or reproducible (follow-up rewrite, search filters, reply query planning, chapter summaries, book overview, the agent's research and assessment, the Reddit triage), 0.2 for chat answers ("never guess"), `temperature_for(humanize)` (0.5-1.0) only for marketing copy and its rewrite, 0.7 for the creative personas step. The values are part of the prompt versions.
-- **Worked examples** for the two most complex formats: the video script (HOOK, SCENE n with Visual / Voice-over / On-screen text, CTA, CAPTION) and the YouTube page (Title options, Description, Chapters, Tags) get one short example output (a made-up book, "structure only") in their instructions.
+- **Worked examples** for the most complex formats: the video script (HOOK, SCENE n with Visual / Voice-over / On-screen text, CTA, CAPTION), the video prompts (CLIP n with Duration / Prompt / Spoken line / Sound / Avoid, CAPTION) and the YouTube page (Title options, Description, Chapters, Tags) get one short example output (a made-up book, "structure only") in their instructions.
 - **Section check:** after generation, a regex checks that these formats contain their required headings; a draft without them is written once more with a note on what was missing (at most one extra draft; if still missing, it is logged).
 - **AI-cliché list kept in the prompt, on evidence:** the review suggested that listing banned phrases verbatim primes the model to use them. Measured with this app's model (gpt-4o-mini, 10 grounded LinkedIn post drafts per variant at humanize 75, before the rewrite step): with the list 8/10 drafts had no AI tells (2 in total), with positive guidance only 2/10 (9 in total). So the list stays; the level texts themselves now describe the voice positively and quote no banned phrase. Worth re-checking when the chat model changes.
 

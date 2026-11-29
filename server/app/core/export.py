@@ -20,7 +20,7 @@ from app.social.facebook import publishable_text
 TYPE_LABELS = {
     "blurb": "Blurb", "social_post": "Social post", "social_reply": "Reply to a post", "video_script": "Short video script",
     "youtube_video": "YouTube video page", "newsletter": "Newsletter", "ad_copy": "Ad copy", "lead_magnet": "Lead magnet",
-    "persona": "Audience persona", "reader_question": "Question for my readers",
+    "persona": "Audience persona", "reader_question": "Question for my readers", "video_prompt": "Video prompts",
 }
 
 # Readable platform names (like PLATFORMS in the client).

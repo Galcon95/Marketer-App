@@ -48,7 +48,7 @@ def test_chat_answers_use_the_answer_temperature(monkeypatch):
 
 
 # ---------- worked examples and the section check ----------
-@pytest.mark.parametrize("asset_type", ["video_script", "youtube_video"])
+@pytest.mark.parametrize("asset_type", ["video_script", "youtube_video", "video_prompt"])
 def test_the_examples_have_every_required_section(asset_type):
     assert generation.missing_sections(asset_type, generation.FORMAT_EXAMPLES[asset_type]) == []
 
@@ -97,6 +97,57 @@ def test_the_second_draft_is_told_what_was_missing(monkeypatch):
     req = GenerateRequest(asset_type="video_script", grounded=False, brief="A short teaser.")
     generation._generate({"req": req, "missing_sections": ["CTA", "CAPTION"]})
     assert "lacked these required section headings: CTA, CAPTION" in seen[0]
+
+
+# ---------- video prompts (for an AI video tool such as OpenArt) ----------
+@pytest.mark.parametrize("length,clips", [("short", "1 clip"), ("standard", "2 clips"), ("long", "3 clips")])
+def test_video_prompts_take_the_clip_count_from_the_length_and_the_platform_for_the_caption(length, clips):
+    text = generation.build_instructions(
+        GenerateRequest(asset_type="video_prompt", platform="youtube", length=length, brief="Trust and machines."))
+    assert clips in text and "YouTube Shorts" in text
+    assert "<example>" in text and "Spoken line:" in text
+
+
+def test_video_prompts_keep_the_subject_out_of_the_areas_the_apps_cover():
+    # Reels, Shorts and TikTok cover the top and bottom with buttons and the caption; centred shots also crop to 4:5.
+    text = generation.build_instructions(GenerateRequest(asset_type="video_prompt", brief="Trust and machines."))
+    assert "middle of the frame" in text and "cropped to 4:5" in text
+    example_prompts = [line for line in generation.FORMAT_EXAMPLES["video_prompt"].splitlines()
+                       if line.startswith("Prompt:")]
+    assert example_prompts and all("centred" in line for line in example_prompts)
+
+
+def test_extra_clips_are_cut_to_the_number_asked_for_and_the_caption_stays():
+    example = generation.FORMAT_EXAMPLES["video_prompt"]  # two clips
+    one = generation.keep_asked_clips(GenerateRequest(asset_type="video_prompt", length="short", brief="x"), example)
+    assert "CLIP 1" in one and "CLIP 2" not in one
+    assert one.endswith("#booktok") and "Spoken line:" in one
+    two = GenerateRequest(asset_type="video_prompt", length="standard", brief="x")
+    assert generation.keep_asked_clips(two, example) == example  # not more than asked: unchanged
+    blurb = GenerateRequest(asset_type="blurb", length="short", brief="x")
+    assert generation.keep_asked_clips(blurb, example) == example  # other formats untouched
+
+
+def test_a_video_prompt_without_its_clip_lines_is_written_once_more():
+    example = generation.FORMAT_EXAMPLES["video_prompt"]
+    without_sound = "\n".join(line for line in example.splitlines() if not line.startswith("Sound:"))
+    assert generation.missing_sections("video_prompt", without_sound) == ["Sound:"]
+
+
+def test_video_prompts_are_never_rewritten_by_the_humanizer():
+    # A video model reads them: a rewrite towards a casual voice would loosen the camera and style words.
+    req = GenerateRequest(asset_type="video_prompt", humanize=100, brief="Trust and machines.")
+    state = {"req": req, "draft": "Imagine a world... CLIP 1", "ai_tells": ["imagine a world"],
+             "missing_sections": [], "attempts": 1}
+    assert generation._after_check(state) == "finalize"
+    blurb = {**state, "req": GenerateRequest(asset_type="blurb", humanize=100, brief="A blurb.")}
+    assert generation._after_check(blurb) == "rewrite"  # the same draft as another format would be rewritten
+
+
+def test_video_prompts_keep_their_platform_and_allow_emojis_in_the_caption():
+    req = GenerateRequest(asset_type="video_prompt", platform="tiktok", brief="Trust and machines.")
+    assert "video_prompt" in generation.PLATFORM_TYPES
+    assert generation.emojis_are_normal(req)
 
 
 # ---------- banned phrases: kept in the prompt, because measured to help ----------
