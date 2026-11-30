@@ -2,6 +2,9 @@
 
 [![CI](https://github.com/Galcon95/Marketer-App/actions/workflows/ci.yml/badge.svg)](https://github.com/Galcon95/Marketer-App/actions/workflows/ci.yml)
 
+**Live app:** [marketer-app-beta.vercel.app](https://marketer-app-beta.vercel.app). Click **Try as guest**, no
+sign-up needed ([what the demo offers](#try-it-online-guest-demo)).
+
 **Goal, problem and how it works.** Independent authors know their book but rarely have time to market it, and the
 best readers are found in online discussions where people already ask about the book's topic. Joining those
 discussions by hand is slow, and replying with ads gets authors ignored or banned. The Marketer App helps an author
@@ -14,7 +17,8 @@ made an acceptable decision in 11 (exactly the expected one in 10), skipped all 
 every drafted reply and reached a RAGAs faithfulness of 0.83
 ([eval results](docs/AGENT.md#8-quality-how-it-is-measured)).
 
-Around the agent, the app also writes summaries, posts and campaign kits from the book with citations, answers
+Around the agent, the app also writes summaries, posts and campaign kits from the book with citations, prompts for
+AI video tools (short vertical clips, with start frames that show the real book cover), answers
 readers on a Facebook Page (with approval in Telegram) and under the videos of a YouTube channel, and offers the book and the guardrails as two MCP servers.
 A user manual (**Help**) explains every screen, and **Ask the app** answers how-to questions from it.
 
@@ -23,7 +27,7 @@ A user manual (**Help**) explains every screen, and **Ask the app** answers how-
 - The agent (purpose, use cases, how it works, technical decisions, evaluation): [docs/AGENT.md](docs/AGENT.md)
 - Stack: Next.js client (`client/`), FastAPI server (`server/`), Supabase (Auth, PostgreSQL with pgvector, Storage),
   models via OpenRouter, tracing in LangSmith
-- Quality: 1,346 server tests (pytest) and 35 client tests (Vitest), run by CI with ruff, ESLint, a type check, a
+- Quality: 1,392 server tests (pytest) and 39 client tests (Vitest), run by CI with ruff, ESLint, a type check, a
   secret scan and dependency audits; RAG, agent, guard and "Ask the app" evaluations in [eval/](eval/README.md)
 - Working with coding agents: [AGENTS.md](AGENTS.md) (rules, commands, workflow) and the `release` skill in
   [.claude/skills/](.claude/skills/release/SKILL.md)
