@@ -440,7 +440,7 @@ export default function AutomationSettings() {
                   )}
                   <span className="bc-hint">
                     A post gets one question. A video without comments comes first; a video gets another comment when
-                    nobody has commented on it for 5 days; the daily limits below keep the pace. Videos take turns:
+                    nobody has commented on it for a day; the daily limits below keep the pace. Videos take turns:
                     one you skipped comes back after a day, behind the others.
                   </span>
                 </div>

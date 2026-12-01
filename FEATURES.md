@@ -324,7 +324,7 @@ The app acts as a real **MCP client** (official `mcp` SDK `Client`, Streamable H
   Telegram (`agents/engagement.py`). Each platform has its own setting: on Facebook a question under an own recent post
   without comments (a checkbox); on YouTube (`youtube_engage`: off / thought / question) a comment
   about one of the video's topics and what the book says about it ("thought", the default) or a question. Videos
-  without comments come first; a video gets another comment after 5 quiet days; skipped ones come back after a day.
+  without comments come first; a video gets another comment after a quiet day; skipped ones come back after a day.
   A daily limit per platform for the agent's own comments and posts, quiet hours.
 - **Phase 3 of the cycle:** at the end of each cycle, a new post about the next topic of the books (the chapters of
   the book summaries, taking turns), with a call to action and the book's link; approved in Telegram,

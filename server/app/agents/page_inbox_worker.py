@@ -239,7 +239,8 @@ class InboxWorker:
             if post is None:
                 if asked:
                     days = settings.youtube_engage_days if platform == "youtube" else settings.engage_days
-                    quiet = f" or quiet for {engagement.QUIET.days} days" if platform == "youtube" else ""
+                    q = engagement.QUIET.days
+                    quiet = f" or quiet for {q} day{'s' if q != 1 else ''}" if platform == "youtube" else ""
                     self._say(f"No {thing} of yours from the last {days} days is without comments{quiet}.")
                 return "none"
             if asked:

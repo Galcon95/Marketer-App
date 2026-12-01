@@ -295,7 +295,7 @@ def _comment(text, days_old, video_id="vid00000003"):
 def test_without_uncommented_videos_a_quiet_one_gets_another_question(world, monkeypatch):
     settings = AutomationSettings(user_id=OWNER.id, every_minutes=30)
     world.videos = [_video("vid00000002", comments=1), _video("vid00000003", days_old=2, comments=2)]
-    comments = {"vid00000002": [_comment("Great!", 1, "vid00000002")],  # talked about yesterday: not quiet
+    comments = {"vid00000002": [_comment("Great!", 0.5, "vid00000002")],  # talked about 12 hours ago: not quiet
                 "vid00000003": [_comment("What would you change?", 6), _comment("Loved it", 8)]}
     monkeypatch.setattr(eng.youtube, "latest_comments", lambda video_id, limit: comments[video_id])
     video = eng.pick_video(settings)
@@ -306,7 +306,7 @@ def test_without_uncommented_videos_a_quiet_one_gets_another_question(world, mon
     assert eng.pick_video(settings).id == "vid00000009"
 
 
-def test_a_video_with_a_question_waits_five_days_then_may_get_another(world, monkeypatch):
+def test_a_video_with_a_question_waits_a_quiet_day_then_may_get_another(world, monkeypatch):
     settings = AutomationSettings(user_id=OWNER.id, every_minutes=30)
     world.videos = [_video()]
     thread_id = eng.start(_video())

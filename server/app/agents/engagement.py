@@ -72,7 +72,7 @@ VIDEO_TEXT = 9000  # characters of a video's title, description and transcript g
 EXCERPT = 300  # characters of the post shown in Telegram
 LOG_CYCLES = 200  # cycles read to find the posts that had a proposal already
 SKIP_RETRY = timedelta(days=1)  # a skipped post or video may get a question again after this
-QUIET = timedelta(days=5)  # a video whose last comment is this old may get another question
+QUIET = timedelta(days=1)  # a video whose last comment is this old may get another question
 MAX_QUIET_CHECKS = 10  # videos with comments whose last comment is read per pick (1 quota unit each)
 EARLIER_COMMENTS = 5  # latest comments under a video given to the model with another question
 
