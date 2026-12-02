@@ -90,7 +90,7 @@ question as on Facebook, or write nothing of its own there.
 agent proposes a new Page post about the next topic of your books, always newly written: a hook, one or two ideas from
 the chapter's passages and a call to action. The topics are the chapters of the book summaries (make one in the app,
 Knowledge); the books take turns, and no topic comes again before every topic had its turn (skipped ones count too,
-from the cycle log). Each book's optional **link** (where to get it, e.g. its Amazon page) is attached to posts about
+from the cycle log). Each book's optional **link** (where to get it, e.g. its universal Books2Read link) is attached to posts about
 that book. The agent also gets your latest Page posts so it does not repeat them. It counts toward the daily limit.
 With **With a picture** on (or for one post, `/post_facebook_pic`), an ad picture is made from the post's headline
 and scene with your cover in it and sent above the proposal; it is posted as a photo with the text (the link then at

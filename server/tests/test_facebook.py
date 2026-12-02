@@ -88,7 +88,7 @@ def test_page_info(graph):
 def test_list_posts_parses_posts_and_paging(graph):
     graph.answer = {
         "data": [
-            {"id": POST, "message": "Volume I: https://a.co/x", "created_time": "2026-09-30T10:00:00+0000",
+            {"id": POST, "message": "Volume I: https://books2read.com/u/P16eLA", "created_time": "2026-09-30T10:00:00+0000",
              "permalink_url": "https://www.facebook.com/p/111", "comments": {"data": [], "summary": {"total_count": 4}}},
             {"id": f"{PAGE}_222", "created_time": "2026-10-09T08:00:00+0000", "full_picture": "https://img/x.jpg"},
         ],
@@ -138,10 +138,10 @@ def test_invalid_ids_are_rejected_before_any_request(graph, bad):
 # ---------- writing ----------
 def test_publish_post_with_link(graph):
     graph.answer = {"id": f"{PAGE}_333"}
-    published = fb.publish_post("  A question for readers?  ", link="https://a.co/d/00VkqwD2")
+    published = fb.publish_post("  A question for readers?  ", link="https://books2read.com/u/P16eLA")
     request = graph.requests[0]
     assert request.method == "POST" and request.url.path == f"/v27.0/{PAGE}/feed"
-    assert _form(request) == {"message": "A question for readers?", "link": "https://a.co/d/00VkqwD2"}
+    assert _form(request) == {"message": "A question for readers?", "link": "https://books2read.com/u/P16eLA"}
     assert published.url == f"https://www.facebook.com/{PAGE}_333"
 
 

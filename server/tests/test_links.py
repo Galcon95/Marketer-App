@@ -8,7 +8,7 @@ from app.core.schemas import AutomationSchedule
 from app.agents import automation
 from tests.conftest import OWNER
 
-BOOK = "https://www.amazon.com/dp/B0EXAMPLE"
+BOOK = "https://books2read.com/u/P16eLA"
 
 
 @pytest.mark.parametrize("text, expected, removed", [
@@ -23,16 +23,16 @@ def test_foreign_links_are_removed(text, expected, removed):
     assert links.keep_own_links(text, []) == (expected, removed)
 
 
-@pytest.mark.parametrize("link", [BOOK, "https://amazon.com/dp/B0EXAMPLE/", "amazon.com/dp/B0EXAMPLE",
-                                  "https://www.amazon.com/dp/B0EXAMPLE?ref=fb"])
+@pytest.mark.parametrize("link", [BOOK, "https://www.books2read.com/u/P16eLA/", "books2read.com/u/P16eLA",
+                                  "https://books2read.com/u/P16eLA?ref=fb"])
 def test_the_own_book_link_stays_however_it_is_written(link):
     text = f"My book: {link}"
     assert links.keep_own_links(text, [BOOK]) == (text, [])
 
 
 def test_another_page_on_the_same_site_is_not_own():
-    text, removed = links.keep_own_links("Also https://www.amazon.com/dp/B0OTHER and " + BOOK, [BOOK])
-    assert removed == ["https://www.amazon.com/dp/B0OTHER"] and BOOK in text
+    text, removed = links.keep_own_links("Also https://books2read.com/u/2XLEqO and " + BOOK, [BOOK])
+    assert removed == ["https://books2read.com/u/2XLEqO"] and BOOK in text
 
 
 def test_own_links_are_the_users_book_links():

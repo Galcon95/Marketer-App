@@ -296,7 +296,7 @@ export default function AutomationSettings() {
                     );
                   })}
                   <span className="bc-hint">Replies, questions and book posts are drafted from the ticked books. The link
-                    is attached to book posts about that book (e.g. its Amazon page or your website).</span>
+                    is attached to book posts about that book (e.g. its universal Books2Read link, which lists every shop, or your website).</span>
                 </div>
               </fieldset>
 

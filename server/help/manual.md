@@ -367,7 +367,7 @@ Each proposal waits until you answer it; the next follows your answer, and the c
 
 In **Agent Workspace** → **Marketing agent schedule**:
 
-1. Tick the **Books the agent uses** and, for each, **Where to get it** (e.g. its Amazon page). That link is the only
+1. Tick the **Books the agent uses** and, for each, **Where to get it** (e.g. its universal Books2Read link, which lists every shop). That link is the only
    link the agent's texts may contain; any other link the AI writes is removed.
 2. Choose the **Mode**: **On a schedule** or **Manual only** (then it runs only when you ask).
 3. For a schedule, choose **At times of day** (up to 6 times) or **Every few hours**, the **Days**, the **Time zone**
