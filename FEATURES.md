@@ -2,6 +2,8 @@
 
 A tool for book marketing. A Next.js frontend (`client/`) talks to a FastAPI backend (`server/`). The AI parts use LangChain, LangGraph and LangSmith, with models reached through OpenRouter.
 
+The short version, by phase and step with the commit that built each step: [FEATURE_PHASES.md](FEATURE_PHASES.md).
+
 Status as of 2026-11-27. Live: client on Vercel, server on Render (see README, "Deployment and observability").
 
 | Phase | Name | Status |

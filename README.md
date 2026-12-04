@@ -5,6 +5,9 @@
 **Live app:** [marketer-app-beta.vercel.app](https://marketer-app-beta.vercel.app). Click **Try as guest**, no
 sign-up needed ([what the demo offers](#try-it-online-guest-demo)).
 
+**Turing College Showcase:**
+[Agentic Marketer Application](https://showcase.turingcollege.com/project/6c9a4902-abf0-4480-8742-72cd53006df9).
+
 **Goal, problem and how it works.** Independent authors know their book but rarely have time to market it, and the
 best readers are found in online discussions where people already ask about the book's topic. Joining those
 discussions by hand is slow, and replying with ads gets authors ignored or banned. The Marketer App helps an author
@@ -22,7 +25,16 @@ AI video tools (short vertical clips, with start frames that show the real book 
 readers on a Facebook Page (with approval in Telegram) and under the videos of a YouTube channel, and offers the book and the guardrails as two MCP servers.
 A user manual (**Help**) explains every screen, and **Ask the app** answers how-to questions from it.
 
-- Features: [FEATURES.md](FEATURES.md)
+**Latest additions** (end of November / early December 2026):
+- **Video prompts** in the Content Studio: ready-to-paste prompts for AI video tools (OpenArt, Veo, Kling), with start
+  frames that show the real book cover and a clip length that fits the spoken line.
+- **Book links:** the marketing agent suggests the universal Books2Read link (one page that lists every shop)
+  instead of a single Amazon page.
+- **YouTube engagement:** a quiet video gets another comment from the channel after 1 day instead of 5.
+- **Telegram `/online`:** the admin sees from the phone who is using the app right now.
+
+- Features: [FEATURES.md](FEATURES.md); built phase by phase, with the commit of each step:
+  [FEATURE_PHASES.md](FEATURE_PHASES.md)
 - Security (threats, measures, known limits, reporting a problem): [SECURITY.md](SECURITY.md)
 - The agent (purpose, use cases, how it works, technical decisions, evaluation): [docs/AGENT.md](docs/AGENT.md)
 - Stack: Next.js client (`client/`), FastAPI server (`server/`), Supabase (Auth, PostgreSQL with pgvector, Storage),
